@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Marriott Tweaks",
+  "version": "1.0.0",
+  "description": "Always search with rate code MMP plus points, and show compact result rows.",
+  "content_scripts": [
+    {
+      "matches": ["https://www.marriott.com/*", "https://marriott.com/*"],
+      "js": ["marriott.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
