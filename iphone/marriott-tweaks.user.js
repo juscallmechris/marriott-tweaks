@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         Marriott Tweaks
 // @description  Always search with rate code MMP plus points, and show compact result rows.
-// @version      1.0.0
+// @version      1.1.0
 // @match        https://www.marriott.com/*
 // @match        https://marriott.com/*
 // @run-at       document-start
 // @inject-into  content
 // ==/UserScript==
-/* Marriott Tweaks v1.0.0
+/* Marriott Tweaks v1.1.0
  * 1. Every hotel search uses rate code MMP and shows points (Use Points checked).
  * 2. Search results show as thin, scannable rows instead of tall cards.
  * Runs only in your own browser. Sends nothing anywhere.
@@ -127,16 +127,27 @@
 
   /* ---------- 2. Compact result rows ---------- */
 
+  // Each result card has a "View Rates" button (and often a hotel link). Those mark a card.
   var HOTEL_LINK = 'a[href*="/hotels/"], a[href*="propertyCode="], a[href*="hotel-overview"]';
+  var ACTION_TEXT = /^\s*(view rates|view details|view hotel|check availability|select)\b/i;
 
-  function cardFor(link) {
-    // Walk up until this ancestor is one of 3+ siblings that each hold a hotel link.
-    var el = link;
-    for (var i = 0; i < 14 && el && el.parentElement && el.parentElement !== document.body; i++) {
+  function tagAnchors() {
+    document.querySelectorAll('a, button, [role="button"]').forEach(function (el) {
+      if (el.hasAttribute('data-mmx-a')) return;
+      var t = el.textContent || '';
+      if (t.length < 40 && ACTION_TEXT.test(t)) el.setAttribute('data-mmx-a', '1');
+      else if (el.matches(HOTEL_LINK)) el.setAttribute('data-mmx-a', '1');
+    });
+  }
+
+  function cardFor(anchor) {
+    // Walk up until this ancestor is one of 3+ siblings that each hold an anchor.
+    var el = anchor;
+    for (var i = 0; i < 16 && el && el.parentElement && el.parentElement !== document.body; i++) {
       var parent = el.parentElement;
       var n = 0;
       for (var c = parent.firstElementChild; c; c = c.nextElementSibling) {
-        if (c.querySelector(HOTEL_LINK)) n++;
+        if (c.querySelector('[data-mmx-a]')) n++;
         if (n >= 3) break;
       }
       if (n >= 3) return el;
@@ -147,41 +158,77 @@
 
   function markCards() {
     if (!S.compact) return;
-    document.querySelectorAll(HOTEL_LINK).forEach(function (a) {
-      if (a.closest('.mmx-card, header, footer, nav')) return;
+    tagAnchors();
+    document.querySelectorAll('[data-mmx-a]').forEach(function (a) {
+      if (a.closest('.mmx-card, header, footer, nav, form, [role="dialog"]')) return;
       var card = cardFor(a);
-      if (!card) return;
+      if (!card || !card.querySelector('img, picture')) return;
       if (card.parentElement) card.parentElement.classList.add('mmx-list');
       card.classList.add('mmx-card');
       shapeCard(card);
     });
   }
 
+  var KEEP_TEXT = /\d[\d,.]*\s*(points|pts|usd|eur|gbp)|[$€£]\s*\d|review|\bmi from|\bkm from|sold out|unavailable/i;
+
   function shapeCard(card) {
     var img = card.querySelector('img, picture');
-    if (!img) return;
-    // The media block is the highest ancestor of the image that does not also hold the hotel name.
+    // The media block is the highest ancestor of the image that holds no heading or button.
     var media = img;
     while (media.parentElement && media.parentElement !== card &&
-           !media.parentElement.querySelector('h1, h2, h3, h4, [class*="title" i], [class*="name" i]')) {
+           !media.parentElement.querySelector('h1, h2, h3, h4, [data-mmx-a]')) {
       media = media.parentElement;
     }
     media.classList.add('mmx-media');
-    if (media.parentElement) media.parentElement.classList.add('mmx-row');
+    var row = media.parentElement;
+    if (row) row.classList.add('mmx-row');
+    // Move the price + View Rates block to the right edge of the text column.
+    var info = null;
+    if (row) for (var c = row.firstElementChild; c; c = c.nextElementSibling) {
+      if (c !== media && c.querySelector('[data-mmx-a]')) { info = c; break; }
+    }
+    if (info) {
+      info.classList.add('mmx-info');
+      var rates = null;
+      info.querySelectorAll('[data-mmx-a]').forEach(function (b) {
+        if (!rates && /view rates|check availability|select/i.test(b.textContent || '')) rates = b;
+      });
+      var block = rates;
+      while (block && block.parentElement && block.parentElement !== info) block = block.parentElement;
+      if (block && block !== info && block.parentElement === info && !block.querySelector('h1, h2, h3, h4')) {
+        block.classList.add('mmx-price');
+      }
+    }
+    // Hide marketing blurbs and the "View Details" link; keep name, rating, distance, price, View Rates.
+    card.querySelectorAll('p, div, span').forEach(function (el) {
+      if (el.closest('.mmx-media') || el.children.length > 1) return;
+      var t = (el.textContent || '').trim();
+      if (t.length > 60 && !KEEP_TEXT.test(t) && !el.querySelector('h1, h2, h3, h4, [data-mmx-a]')) {
+        el.classList.add('mmx-hide');
+      }
+    });
+    card.querySelectorAll('[data-mmx-a]').forEach(function (el) {
+      if (/^\s*view details/i.test(el.textContent || '')) el.classList.add('mmx-hide');
+    });
   }
 
   var CSS_TEXT = [
-    'html.mmx-compact .mmx-list{gap:6px!important;row-gap:6px!important}',
-    'html.mmx-compact .mmx-card{margin:0 0 6px!important;min-height:0!important;height:auto!important;padding:6px 8px!important;border-radius:8px!important}',
-    'html.mmx-compact .mmx-card .mmx-row,html.mmx-compact .mmx-card.mmx-row{display:flex!important;flex-direction:row!important;align-items:flex-start!important;gap:10px!important;min-height:0!important;height:auto!important}',
-    'html.mmx-compact .mmx-card .mmx-media{flex:0 0 110px!important;width:110px!important;max-width:110px!important;height:80px!important;max-height:80px!important;min-height:0!important;overflow:hidden!important;border-radius:6px!important;position:relative!important}',
-    'html.mmx-compact .mmx-card .mmx-media img{width:100%!important;height:80px!important;object-fit:cover!important}',
-    'html.mmx-compact .mmx-card .mmx-media button,html.mmx-compact .mmx-card .mmx-media [class*="dot" i],html.mmx-compact .mmx-card .mmx-media [class*="indicator" i]{display:none!important}',
-    'html.mmx-compact .mmx-card .mmx-row>*:not(.mmx-media),html.mmx-compact .mmx-card.mmx-row>*:not(.mmx-media){flex:1 1 auto!important;min-width:0!important;padding-top:0!important;padding-bottom:0!important}',
-    'html.mmx-compact .mmx-card h2,html.mmx-compact .mmx-card h3,html.mmx-compact .mmx-card h4{font-size:16px!important;line-height:1.25!important;margin:0 0 2px!important}',
-    'html.mmx-compact .mmx-card p{display:-webkit-box!important;-webkit-line-clamp:1!important;-webkit-box-orient:vertical!important;overflow:hidden!important;margin:0!important}',
-    'html.mmx-compact .mmx-card ul{display:flex!important;flex-wrap:wrap!important;gap:0 10px!important;list-style:none!important;padding:0!important;max-height:1.4em!important;overflow:hidden!important;margin:0!important;font-size:13px!important}',
-    'html.mmx-compact .mmx-card *{margin-top:0;margin-bottom:0}',
+    'html.mmx-compact .mmx-list{gap:8px!important;row-gap:8px!important}',
+    'html.mmx-compact .mmx-card{margin:0 0 8px!important;min-height:0!important;height:auto!important;border-radius:10px!important;overflow:hidden!important}',
+    'html.mmx-compact .mmx-card *:not(img):not(svg):not(path){min-height:0!important}',
+    'html.mmx-compact .mmx-card .mmx-row,html.mmx-compact .mmx-card.mmx-row{display:flex!important;flex-direction:row!important;align-items:stretch!important;gap:14px!important;height:auto!important}',
+    'html.mmx-compact .mmx-card .mmx-media{flex:0 0 170px!important;width:170px!important;max-width:170px!important;height:112px!important;max-height:112px!important;overflow:hidden!important;position:relative!important;padding:0!important}',
+    'html.mmx-compact .mmx-card .mmx-media *{max-height:112px!important}',
+    'html.mmx-compact .mmx-card .mmx-media img{width:100%!important;height:112px!important;object-fit:cover!important}',
+    'html.mmx-compact .mmx-card .mmx-media button,html.mmx-compact .mmx-card .mmx-media [class*="dot" i],html.mmx-compact .mmx-card .mmx-media [class*="indicator" i],html.mmx-compact .mmx-card .mmx-media [class*="pagination" i]{display:none!important}',
+    'html.mmx-compact .mmx-card .mmx-row>*:not(.mmx-media),html.mmx-compact .mmx-card.mmx-row>*:not(.mmx-media){flex:1 1 auto!important;min-width:0!important;width:auto!important;height:auto!important}',
+    'html.mmx-compact .mmx-card .mmx-row>*:not(.mmx-media) *,html.mmx-compact .mmx-card.mmx-row>*:not(.mmx-media) *{padding-top:2px!important;padding-bottom:2px!important;margin-top:0!important;margin-bottom:0!important}',
+    'html.mmx-compact .mmx-card h2,html.mmx-compact .mmx-card h3,html.mmx-compact .mmx-card h4{font-size:17px!important;line-height:1.25!important}',
+    'html.mmx-compact .mmx-hide{display:none!important}',
+    'html.mmx-compact .mmx-card .mmx-info{position:relative!important;padding:8px 330px 8px 0!important;justify-content:center!important}',
+    'html.mmx-compact .mmx-card .mmx-info>.mmx-price{position:absolute!important;right:14px!important;top:50%!important;transform:translateY(-50%)!important;border:0!important;margin:0!important;padding:0!important;width:auto!important}',
+    '@media (max-width:700px){html.mmx-compact .mmx-card .mmx-info{padding-right:0!important}html.mmx-compact .mmx-card .mmx-info>.mmx-price{position:static!important;transform:none!important}html.mmx-compact .mmx-card .mmx-media{flex-basis:110px!important;width:110px!important;height:90px!important}html.mmx-compact .mmx-card .mmx-media img{height:90px!important}}',
+    'html.mmx-compact .mmx-card ul{display:flex!important;flex-wrap:wrap!important;gap:0 10px!important;list-style:none!important;padding:0!important;max-height:1.4em!important;overflow:hidden!important;font-size:13px!important}',
     '#mmx-pill{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:2147483646;font:600 12px/1 -apple-system,system-ui,sans-serif;background:#1c1c1c;color:#fff;border-radius:999px;padding:8px 12px;box-shadow:0 2px 8px rgba(0,0,0,.3);cursor:pointer;user-select:none;opacity:.85}',
     '#mmx-pill:hover{opacity:1}',
     '#mmx-menu{position:fixed;left:10px;bottom:calc(46px + env(safe-area-inset-bottom));z-index:2147483647;background:#fff;color:#1c1c1c;border-radius:10px;padding:10px 12px;box-shadow:0 4px 16px rgba(0,0,0,.25);font:14px/1.4 -apple-system,system-ui,sans-serif;min-width:220px}',
@@ -236,7 +283,25 @@
       l.appendChild(span);
       menu.appendChild(l);
     });
-    pill.addEventListener('click', function () { menu.hidden = !menu.hidden; });
+    var status = document.createElement('div');
+    status.style.cssText = 'font-size:12px;color:#555;padding:6px 0 4px;border-top:1px solid #eee;margin-top:4px';
+    var copy = document.createElement('button');
+    copy.type = 'button';
+    copy.textContent = 'Copy page address';
+    copy.style.cssText = 'font:13px -apple-system,system-ui,sans-serif;padding:6px 10px;border-radius:6px;border:1px solid #ccc;background:#f6f6f6;cursor:pointer';
+    copy.addEventListener('click', function () {
+      var done = function () { copy.textContent = 'Copied'; setTimeout(function () { copy.textContent = 'Copy page address'; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(done, function () { prompt('Copy this address:', location.href); });
+      else prompt('Copy this address:', location.href);
+    });
+    menu.appendChild(status);
+    menu.appendChild(copy);
+    pill.addEventListener('click', function () {
+      var p = new URLSearchParams(location.search);
+      status.textContent = 'This page: rate code ' + (p.get('corporateCode') || 'none') +
+        ', points ' + (p.get('useRewardsPoints') || 'not set');
+      menu.hidden = !menu.hidden;
+    });
     document.body.appendChild(menu);
     document.body.appendChild(pill);
   }
