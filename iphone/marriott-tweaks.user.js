@@ -1,13 +1,15 @@
 // ==UserScript==
 // @name         Marriott Tweaks
 // @description  Always search with rate code MMP plus points, and show compact result rows.
-// @version      1.1.0
+// @version      1.1.1
 // @match        https://www.marriott.com/*
 // @match        https://marriott.com/*
 // @run-at       document-start
 // @inject-into  content
+// @updateURL    https://raw.githubusercontent.com/juscallmechris/marriott-tweaks/main/iphone/marriott-tweaks.meta.js
+// @downloadURL  https://raw.githubusercontent.com/juscallmechris/marriott-tweaks/main/iphone/marriott-tweaks.user.js
 // ==/UserScript==
-/* Marriott Tweaks v1.1.0
+/* Marriott Tweaks v1.1.1
  * 1. Every hotel search uses rate code MMP and shows points (Use Points checked).
  * 2. Search results show as thin, scannable rows instead of tall cards.
  * Runs only in your own browser. Sends nothing anywhere.

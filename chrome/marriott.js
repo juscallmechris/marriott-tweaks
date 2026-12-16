@@ -1,4 +1,4 @@
-/* Marriott Tweaks v1.1.0
+/* Marriott Tweaks v1.1.1
  * 1. Every hotel search uses rate code MMP and shows points (Use Points checked).
  * 2. Search results show as thin, scannable rows instead of tall cards.
  * Runs only in your own browser. Sends nothing anywhere.

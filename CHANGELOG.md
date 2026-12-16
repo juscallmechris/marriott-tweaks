@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.1.1 (2026-12-16)
+- Automatic updates on iPhone: the userscript now has update links to this repo, so the Userscripts app (or Tampermonkey) picks up each new version without saving the file again.
+
 ## v1.1.0 (2026-11-26)
 - Compact rows now work on the real results page: cards are found by their "View Rates" button instead of hotel links.
 - Each row: small photo, name, rating and distance on the left; points, cash price and View Rates on the right. Description and "View Details" hidden. About 112px tall instead of about 356px.
